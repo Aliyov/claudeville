@@ -28,6 +28,12 @@ The desk lamp shows what each one is doing: **red** working, **yellow** waiting
 someone is really using right now. Idle agents get up for coffee, visit the
 whiteboard or chat with a colleague; whoever is called to work hurries back.
 
+Prefer the movies? Switch the View to the **Operations Center** in Preferences:
+a dark situation room with a giant video wall, people in uniform at rows of
+consoles, and live data on every screen.
+
+![Claudeville Operations Center](docs/screenshots/ops-center.png)
+
 ## Install
 
 **One line** (installs the latest release for your user, no root needed):
@@ -81,6 +87,12 @@ Updating is the same command again; your history is kept.
   Claude Code agent files (`.claude/agents/*.md`); the highest-ranked agent gets
   the private room, built-in agents work at temporary "contractor" desks, and
   big teams simply get a bigger office (tested with 50 agents).
+- **Operations Center** (Preferences → Appearance → View style): the same
+  people in a cinematic situation room, drawn as sharp vector art at any size.
+  Each department is a bank of consoles; the video wall shows your departments,
+  a live feed of real tool calls, a globe with your running subagents in orbit,
+  plan limits, tokens, sessions and CPU. A lead waiting for you stands up and
+  waves. Missing data is shown as unavailable, never made up.
 - **Overview**: plan usage, token counters, live sessions, CPU and memory.
 - **Sessions**: every live session with its subagents, current tool and a live
   activity feed.
@@ -90,8 +102,8 @@ Updating is the same command again; your history is kept.
 - **Notifications** when a session finishes, fails or needs your attention.
 - **Top-bar indicator** (GNOME) and a small **CLI** (`claudeville status`).
 - Light, cheap and polite: the background service uses well under 1 % CPU and
-  ~40 MB of memory; the office animation costs about 1 % CPU and stops when
-  hidden.
+  ~40 MB of memory; the office animation costs about 1 % CPU (the Operations
+  Center about 4 %) and both stop when hidden.
 
 ## Screenshots
 

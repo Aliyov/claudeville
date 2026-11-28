@@ -107,6 +107,34 @@ office. The daemon supplies only facts; the animation lives in the dashboard.
   snapshot; chat bubbles are decorative dots; the wall clock and window sky
   follow local time.
 
+### Operations Center rendering (dashboard)
+
+A second View style, chosen in Preferences (saved by the dashboard in
+`~/.config/claudeville/dashboard.json`, key `view_style`: `office` | `ops`;
+`CLAUDEVILLE_VIEW_STYLE` overrides it for one run). Only the selected style's
+canvas exists. Same people and lights as the office (`model.py`).
+
+`opsart.py` (vector drawing: people from behind / standing / walking, monitors,
+panels, emblem), `opsroom.py` (layout + cached layers + per-frame draw list,
+no GTK) and `opscanvas.py` (GTK widget).
+
+- A fixed perspective camera (1920x1080 design space) looks from a balcony at
+  a video wall; each department is a bank of consoles on tiered rows (slot 0
+  nearest), lead in the middle, team by rank, contractors at the ends; rows
+  are padded to the walls with unstaffed consoles.
+- Cached cairo layers, re-rendered only when their content key changes (data,
+  zoom): room backdrop (drawn beyond 16:9 so any window shape is filled), each
+  row of furniture, the wall's panels, side screens, status cards, name tags,
+  foreground. People are sprites per animation frame; the globe is re-drawn
+  ~3x per second. A frame is ~150 texture/colour nodes composited on the GPU.
+- Textures are made at the exact pixel scale (HiDPI aware) once zooming or
+  resizing pauses for 180 ms. 12 fps active, 4 fps in the background, 2 fps
+  with no lit department, 0 when hidden or with reduced animations (one still
+  frame). Measured with the mock data: ~2 ms of Python per frame, about 4 %
+  of one core on top of the idle dashboard while focused.
+- Screens show only snapshot data and real events (`GetTimeline` prefill,
+  then `EventsAdded`); missing values read "N/A" / "UNAVAILABLE".
+
 ## Reliability
 
 - Byte offsets + inode per file persisted → restart resumes exactly; truncation or

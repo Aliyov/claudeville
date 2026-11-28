@@ -62,10 +62,20 @@ def shot_widget(widget, name):
 
 def open_person(win, role):
     page = win.get_page("office")
-    for hx, hy, hw, hh, person, view in page.canvas._hits:
+    c = page.canvas
+    if hasattr(c, "room"):        # Operations Center: hits are in design units
+        hits = [(*c._to_widget(*h[:4]), h[4], h[5]) for h in c.room.last_hits]
+    else:
+        hits = c._hits
+    for hx, hy, hw, hh, person, view in hits:
         if person.role == role:   # a real click in the middle of the sprite
-            page.canvas._on_click(None, 1, hx + hw / 2, hy + hh / 2)
+            c._on_click(None, 1, hx + hw / 2, hy + hh / 2)
             return
+
+
+def ops_style(win, on):
+    """Switch the View style for the tour only (does not save the preference)."""
+    win.get_page("office").set_view_style("ops" if on else "office")
 
 
 def first_live():
@@ -92,6 +102,15 @@ def plan():
         (900, lambda: shot_widget(win.get_page("office").popover.get_child(), "00d-person-popover")),
         (100, lambda: win.get_page("office").popover.popdown()),
         (100, lambda: win.get_page("office").canvas.set_focus_slot(None)),
+        (100, lambda: ops_style(win, True)),
+        (2500, lambda: shot("00e-view-ops")),
+        (100, lambda: win.get_page("office").canvas.zoom_at(2.2)),
+        (900, lambda: shot("00f-view-ops-zoomed")),
+        (100, lambda: win.get_page("office").canvas.reset_view()),
+        (500, lambda: open_person(win, "lead")),
+        (900, lambda: shot_widget(win.get_page("office").popover.get_child(), "00g-view-ops-popover")),
+        (100, lambda: win.get_page("office").popover.popdown()),
+        (100, lambda: ops_style(win, False)),
         (100, lambda: win.navigate("overview")),
         (1200, lambda: shot("01-overview")),
         (100, lambda: win.navigate("sessions")),

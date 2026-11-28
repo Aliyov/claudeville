@@ -39,6 +39,17 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page = Adw.PreferencesPage(title="General", icon_name="preferences-system-symbolic")
         self.add(page)
 
+        # appearance (dashboard only, saved locally)
+        from .. import prefs
+        g = Adw.PreferencesGroup(title="Appearance")
+        self.a_style = Adw.ComboRow(title="View style",
+                                    subtitle="How the View page shows your agents at work")
+        self.a_style.set_model(Gtk.StringList.new(["Office", "Operations Center"]))
+        self.a_style.set_selected(prefs.VIEW_STYLES.index(prefs.get("view_style")))
+        self.a_style.connect("notify::selected", self._style_changed)
+        g.add(self.a_style)
+        page.add(g)
+
         # notifications
         g = Adw.PreferencesGroup(title="Notifications",
                                  description="Desktop notifications are sent by the background service, "
@@ -57,6 +68,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.n_enabled.bind_property("active", self.n_attention, "sensitive", GObject.BindingFlags.SYNC_CREATE)
         self.n_enabled.bind_property("active", self.n_min, "sensitive", GObject.BindingFlags.SYNC_CREATE)
         page.add(g)
+        self._svc_groups = [g]
 
         # privacy
         g = Adw.PreferencesGroup(title="Privacy",
@@ -70,6 +82,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         g.add(self.p_cmds)
         g.add(self.p_max)
         page.add(g)
+        self._svc_groups.append(g)
 
         # data
         g = Adw.PreferencesGroup(title="Data &amp; Performance")
@@ -82,6 +95,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         g.add(self.d_ret)
         g.add(self.d_sample)
         page.add(g)
+        self._svc_groups.append(g)
 
         # integrations (read-only)
         g = Adw.PreferencesGroup(
@@ -101,9 +115,16 @@ class PreferencesDialog(Adw.PreferencesDialog):
             r.connect("notify::active", self._changed)
         for r in (self.n_min, self.p_max, self.d_ret, self.d_sample):
             r.connect("notify::value", self._changed)
-        self.set_sensitive(False)
+        for grp in self._svc_groups:      # until the service's settings arrive
+            grp.set_sensitive(False)
         win.client.get_config(self._on_config)
         self.connect("closed", self._on_closed)
+
+    def _style_changed(self, row, _pspec) -> None:
+        from .. import prefs
+        i = row.get_selected()
+        if 0 <= i < len(prefs.VIEW_STYLES):
+            self.win.set_view_style(prefs.VIEW_STYLES[i])
 
     def _update_integrations(self) -> None:
         snap = self.win.snapshot or {}
@@ -131,7 +152,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.d_ret.set_value(float(c.get("retention_days") or 180))
         self.d_sample.set_value(float(c.get("sample_interval_ms") or 2000))
         self._loading = False
-        self.set_sensitive(True)
+        for grp in self._svc_groups:
+            grp.set_sensitive(True)
 
     def _collect(self) -> dict:
         c = copy.deepcopy(self.config or DEFAULTS)

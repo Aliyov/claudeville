@@ -289,6 +289,14 @@ class MainWindow(Adw.ApplicationWindow):
         self._update_activity()
         return page
 
+    def set_view_style(self, style: str) -> None:
+        """Preferences → View style: remember it and swap the View's canvas."""
+        from . import prefs
+        prefs.set("view_style", style)
+        page = self._pages.get("office")
+        if page is not None:
+            page.set_view_style(style)
+
     def open_preferences(self) -> None:
         from .pages.settings import PreferencesDialog
         PreferencesDialog(self).present(self)

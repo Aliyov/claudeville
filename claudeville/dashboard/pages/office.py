@@ -1,4 +1,6 @@
-"""View: the animated pixel-art office (one department per live session)."""
+"""View: the agents as people at work, in one of two styles (Preferences):
+the animated pixel-art office (one department per live session) or the
+Operations Center (a cinematic situation room with a giant video wall)."""
 
 from __future__ import annotations
 
@@ -6,6 +8,7 @@ import re
 
 from gi.repository import Adw, Gdk, Gtk, Pango
 
+from .. import prefs
 from ..office import model
 from ..office.canvas import OfficeCanvas
 from ..widgets import empty_state, label
@@ -18,6 +21,8 @@ LIGHT_CLASS = {model.RED: "light-red", model.YELLOW: "light-yellow", model.GREEN
 EFFORT_TEXT = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"}
 HINT_GRID = "Click a department to enlarge it · scroll to zoom"
 HINT_FOCUS = "Click someone for details · scroll or pinch to zoom · drag to move"
+HINT_OPS = "Click someone for details · scroll or pinch to zoom · drag to move"
+FEED_PREFILL = 30
 
 
 def pretty_model(m: str | None) -> str:
@@ -133,15 +138,17 @@ class OfficePage(Page):
 
     def __init__(self, win) -> None:
         super().__init__(win)
-        self.canvas = OfficeCanvas(on_focus=self._on_focus, on_person=self._on_person,
-                                   on_zoom=self._on_zoom)
-        self.popover = PersonPopover(lambda sid: self.win.open_session(sid, live=True))
-        self.canvas.add_popover(self.popover)
+        self.canvas = None
+        self.popover = None
+        self.style = None
+        self._snap = None
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vexpand=True)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.hint = label(HINT_GRID, "caption", "cm-muted", xalign=0.5)
         box.append(self.hint)
-        box.append(self.canvas)
+        self.view_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vexpand=True,
+                                    hexpand=True)
+        box.append(self.view_stack)
         legend = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER)
         legend.add_css_class("cm-office-legend")
         for cls, text in LEGEND:
@@ -194,6 +201,50 @@ class OfficePage(Page):
                                            action=Gtk.CallbackAction.new(fn)))
         self.add_controller(keys)
         self._views: list = []
+        self.set_view_style(prefs.get("view_style"))
+
+    # ----------------------------------------------------------------- style
+    def set_view_style(self, style: str) -> None:
+        """Swap the canvas: "office" (pixel art) or "ops" (Operations Center).
+        Only one canvas exists at a time, so the hidden style costs nothing."""
+        if style not in prefs.VIEW_STYLES:
+            style = "office"
+        if style == self.style:
+            return
+        old = self.canvas
+        if old is not None:
+            self.popover.popdown()
+            if old.focus_slot is not None:
+                old.set_focus_slot(None)
+        if style == "ops":
+            from ..office.opscanvas import OpsCanvas
+            canvas = OpsCanvas(on_person=self._on_person, on_zoom=self._on_zoom)
+        else:
+            canvas = OfficeCanvas(on_focus=self._on_focus, on_person=self._on_person, on_zoom=self._on_zoom)
+        popover = PersonPopover(lambda sid: self.win.open_session(sid, live=True))
+        canvas.add_popover(popover)
+        self.view_stack.add_named(canvas, style)
+        self.view_stack.set_visible_child(canvas)
+        if old is not None:
+            self.view_stack.remove(old)
+        self.canvas, self.popover, self.style = canvas, popover, style
+        self._on_zoom(1.0)
+        if self._snap is not None:
+            self.on_snapshot(self._snap)
+        if style == "ops":
+            self.win.client.get_timeline(0, FEED_PREFILL, self._on_feed_prefill)
+        self._update_hint()
+        self._update_title()
+
+    def _on_feed_prefill(self, data, err) -> None:
+        if err is not None or self.style != "ops" or not data:
+            return
+        events = list(reversed(data.get("events") or []))   # oldest first
+        self.canvas.push_events(events, now=0.0)
+
+    def on_events(self, events: list[dict]) -> None:
+        if self.style == "ops" and self.canvas is not None:
+            self.canvas.push_events(events)
 
     # ----------------------------------------------------------------- focus
     def _key_zoom(self, f) -> bool:
@@ -231,6 +282,9 @@ class OfficePage(Page):
         self.popover.popup()
 
     def _update_hint(self) -> None:
+        if self.style == "ops":
+            self.hint.set_text(HINT_OPS)
+            return
         single = len(self._views) == 1
         self.hint.set_text(HINT_FOCUS if self.canvas.focus_slot is not None or single else HINT_GRID)
 
@@ -239,7 +293,10 @@ class OfficePage(Page):
         v = next((v for v in self._views if v.slot == slot), None)
         if v is None:
             lit = sum(v.lit for v in self._views)
-            self.wtitle.set_subtitle(f"{lit} active · {len(self._views)} departments" if self._views else "")
+            text = f"{lit} active · {len(self._views)} departments" if self._views else ""
+            if self.style == "ops":
+                text = "Operations Center" + (f" · {text}" if text else "")
+            self.wtitle.set_subtitle(text)
         else:
             self.wtitle.set_subtitle(v.title + ("" if v.lit else " · dark"))
 
@@ -247,11 +304,17 @@ class OfficePage(Page):
         self.win.set_sidebar_compact(self.canvas.focus_slot is not None)
 
     def on_snapshot(self, snap: dict) -> None:
+        self._snap = snap
+        if self.canvas is None:
+            return
         if not isinstance((snap.get("office") or {}).get("departments"), list):
             self.stack.set_visible_child_name("none")
             return
         self._views = model.build_all(snap)
-        self.canvas.set_views(self._views)
+        if self.style == "ops":
+            self.canvas.set_views(self._views, snap)
+        else:
+            self.canvas.set_views(self._views)
         self._update_hint()
         self._update_title()
         self.stack.set_visible_child_name("office")
