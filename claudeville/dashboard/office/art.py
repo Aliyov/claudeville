@@ -222,6 +222,7 @@ def right_wall(p: Pen, gi, rng) -> None:
             f.rect(12.65, vv, 0.8, 1, (80, 86, 92))
         f.rect(0, WALL_H - 5, gi, 5, (40, 58, 60))
         f.rect(0, WALL_H - 5, gi, 1, (90, 120, 122))
+    _plaque(p, 1.2, 43, LEAD_PLAQUE)    # brass name plaque above the lead's bookshelf
     with p.floor(WALL_H) as f:
         f.rect(-WALL_T, -WALL_T, gi + WALL_T, WALL_T, (190, 204, 200))
         f.rect(-WALL_T, -PX_J, gi + WALL_T, PX_J, (220, 232, 228))
@@ -473,6 +474,42 @@ def exec_desk(p: Pen, i, j) -> None:
     keyboard(p, i + 0.85, j + 0.1)
     x, y = p.ipt(i + 1.1, j + 0.85, DESK_H)
     p.rect(x - 3, y - 2, 6, 2, (200, 170, 90))          # nameplate (blank)
+
+
+LEAD_PLAQUE = "Aliyov"
+# 7-row pixel glyphs: capitals use rows 0-4, lower case rows 2-4, descenders 5-6
+_GLYPHS = {
+    "A": (".#.", "#.#", "###", "#.#", "#.#", "...", "..."),
+    "l": ("#", "#", "#", "#", "#", ".", "."),
+    "i": ("#", ".", "#", "#", "#", ".", "."),
+    "y": ("...", "...", "#.#", "#.#", "###", "..#", "##."),
+    "o": ("...", "...", "###", "#.#", "###", "...", "..."),
+    "v": ("...", "...", "#.#", "#.#", ".#.", "...", "..."),
+}
+
+
+def _plaque(p: Pen, cu, v, text) -> None:
+    """Small brass plaque on the right wall, centred at cu (tiles), top v px
+    below the wall top. Letters are drawn upright in screen space, each one
+    snapped to the wall's slope, so they stay crisp instead of sheared."""
+    glyphs = [_GLYPHS[c] for c in text if c in _GLYPHS]
+    if not glyphs:
+        return
+    tw = sum(len(g[0]) for g in glyphs) + len(glyphs) - 1   # text width in px
+    px = 1 / 16
+    u0 = cu - (tw + 4) * px / 2
+    with p.face_i(0, 0, WALL_H) as f:
+        f.rect(u0, v, (tw + 4) * px, 11, (92, 64, 34))
+        f.rect(u0 + px, v + 1, (tw + 2) * px, 9, (208, 168, 84))
+        f.rect(u0 + px, v + 1, (tw + 2) * px, 1, (236, 206, 130))
+    u = u0 + 2 * px
+    for g in glyphs:
+        x, y = p.ipt(u, 0, WALL_H - v - 2.5)
+        for r, row in enumerate(g):
+            for c, ch in enumerate(row):
+                if ch == "#":
+                    p.rect(x + c, y + r, 1, 1, (64, 40, 20))
+        u += (len(g[0]) + 1) * px
 
 
 def wall_shelf(p: Pen, i, j=0.05, w=1.8, h=36, books_seed=1) -> None:

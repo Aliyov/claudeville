@@ -1,7 +1,8 @@
 """Characters and speech bubbles (original procedural pixel art).
 
 Every person gets a stable look from a hash of their name: skin, hair style
-and colour, outfit, glasses, headphones. The lead wears a suit; ambient
+and colour, outfit, glasses, headphones. The lead has a fixed look (dark-haired
+man in a suit); ambient
 fillers wear neutral grey so they read as "not a real agent".
 
 Sprites are SW x SH with the feet (or seat point) at (AX, AY), drawn facing
@@ -67,7 +68,8 @@ def look_for(name: str | None, key: str, role: str) -> Look:
     pants, shoes, accent = pick(PANTS, 20), pick(SHOES, 24), pick(ACCENTS, 28)
     glasses = (s >> 32) % 10 < 3
     phones = (s >> 36) % 10 < 2
-    if role == "lead":
+    if role == "lead":   # fixed look: fair-skinned man, short dark hair, navy suit
+        skin, hair, style, glasses, phones = SKINS[0], HAIRS[0], 0, False, False
         top, top_style, pants, accent, shoes = (46, 56, 84), 2, (40, 44, 60), (232, 120, 70), (40, 36, 36)
     elif role == "filler":
         top, pants, accent, phones = GREY_TOP, GREY_PANTS, (200, 200, 204), False
