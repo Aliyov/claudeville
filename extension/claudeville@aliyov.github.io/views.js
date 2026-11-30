@@ -236,7 +236,7 @@ class UsageView extends St.BoxLayout {
             this._hint.visible = false;
         } else {
             this._hint.visible = true;
-            this._hint.text = usage?.statusline_installed
+            this._hint.text = usage?.statusline_installed || usage?.api?.enabled
                 ? 'Limits: — · waiting for Claude Code to report'
                 : 'Limits: — · enable status-line integration';
         }

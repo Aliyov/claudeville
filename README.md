@@ -8,7 +8,7 @@
   <b>Watch your Claude Code sessions come alive as a pixel-art office.</b><br>
   A native GNOME app that monitors every Claude Code session on your machine:
   live status, subagents, tools, CPU and memory, plan usage, history and stats.<br>
-  Local only: no network, no tokens, no root.
+  Local by default: no network, no tokens, no root.
 </p>
 
 <p align="center">
@@ -135,6 +135,14 @@ chained and keeps working, and uninstalling restores it exactly. Without the
 tee, Claudeville shows exact token counts and reset times when a limit is hit,
 and says "unavailable" for percentages rather than guessing.
 
+The status line only carries what Claude Code last saw from its own requests,
+so usage from claude.ai, the desktop app or your phone shows up late. For live
+numbers, turn on **Preferences → Plan Usage → Live usage from Claude** (off by
+default). The service then makes the same check as `/usage` every few minutes,
+using the login Claude Code already saved (read-only, never refreshed — so it
+can't log Claude Code out). It spends no tokens. If that login has expired, it
+waits until Claude Code renews it.
+
 ## Privacy
 
 - Claudeville only **reads** Claude Code's local files (`~/.claude`); the
@@ -143,8 +151,10 @@ and says "unavailable" for percentages rather than guessing.
   summaries (file name, first line of a command), timestamps and token counts
   in a local SQLite database (`~/.local/share/claudeville`), pruned after 180
   days.
-- There is no network code at all. Nothing in `~/.claude` is changed unless
-  you choose `--with-statusline` (and then with a backup).
+- No network access unless you turn on *Live usage from Claude*; then only
+  Claude's usage endpoint is contacted, with your existing Claude Code login.
+  Nothing in `~/.claude` is changed unless you choose `--with-statusline` (and
+  then with a backup).
 
 ## How it works
 

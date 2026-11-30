@@ -67,9 +67,13 @@ running" state) and reconnect when the name appears (`Gio.bus_watch_name`).
 
 // Usage — plan limits. Only real data; null when not known.
 {
-  "source": "statusline" | "none",
+  "source": "statusline" | "api" | "none",       // where the freshest shown value came from
   "statusline_installed": false,
-  "as_of": 1795620000000 | null,                  // when Claude Code last reported limits
+  "as_of": 1795620000000 | null,                  // when that freshest value was reported
+  // Per window, the latest reset wins, then the highest percentage (usage never
+  // drops inside a window); idle sessions re-report stale values.
+  "api": {"enabled": false,                       // opt-in usage-endpoint poller (config usage_api)
+          "state": "off" | "starting" | "ok" | "token_expired" | "no_login" | "rejected" | "error"},
   "five_hour": {"used_percentage": 37.0, "resets_at": 1795630000} | null,
   "seven_day": {"used_percentage": 12.0, "resets_at": 1796000000} | null,
   "last_limit_hit": {"type": "five_hour", "resets_at": 1795600200, "at": 1795580000000} | null,
@@ -212,8 +216,18 @@ running" state) and reconnect when the name appears (`Gio.bus_watch_name`).
                     "on_attention": true, "min_busy_seconds": 20},
   "privacy": {"store_commands": true, "max_detail_chars": 200},
   "retention_days": 180,
-  "sample_interval_ms": 2000
+  "sample_interval_ms": 2000,
+  "usage_api": {"enabled": false, "interval_seconds": 300}
 }
+```
+
+`usage_api` (opt-in): GET `https://api.anthropic.com/api/oauth/usage` — the
+request behind Claude Code's `/usage` — with the access token from
+`~/.claude/.credentials.json`, read-only. The token is never refreshed
+(refreshing rotates it and would log Claude Code out); while it is expired or
+refused the poller waits. Minimum interval 60 s; errors back off up to 30 min.
+
+```
 ```
 
 ## Status vocabulary (UI colours)

@@ -33,6 +33,7 @@ class UsageTracker:
     def __init__(self):
         self._mtimes = {}
         self.by_session = {}  # session_id -> (mtime_ms, data)
+        self.api = None  # (mtime_ms, rate_limits) from the optional usage endpoint
         self.installed = statusline_installed()
         self._installed_checked = time.time()
 
@@ -93,27 +94,35 @@ class UsageTracker:
                 "context_percent": cw.get("used_percentage"),
                 "effort": eff if isinstance(eff, str) and eff else None}
 
+    def set_api(self, result):
+        """Limits from the optional usage-endpoint poller: (mtime_ms, rate_limits) or None."""
+        self.api = result
+
     def limits(self):
-        """Freshest rate limits across sessions; drops windows whose reset time passed.
+        """Freshest rate limits across sources; drops windows whose reset time passed.
 
         Each Claude Code session only learns new values from its own API calls,
         and an idle session re-renders its status line (resize, reset timers)
         with the stale values it still holds. So the newest file is not the
         freshest data. Instead, per window: the latest reset time wins (newer
         window), and within one window the highest usage wins (usage never
-        goes down inside a window).
+        goes down inside a window). Reset times are compared to the minute:
+        sources report the same reset a fraction of a second apart.
         """
         now = time.time()
         out = {"source": "none", "statusline_installed": self.installed,
                "as_of": None, "five_hour": None, "seven_day": None}
-        latest = None  # newest file carrying rate limits
+        sources = [(ms, d.get("rate_limits"), "statusline") for ms, d in self.by_session.values()]
+        if self.api:
+            sources.append((self.api[0], self.api[1], "api"))
+        latest = None  # (mtime_ms, source) of the newest report carrying limits
         for k in ("five_hour", "seven_day"):
-            best = None  # (resets_at, used, mtime_ms)
-            for ms, d in self.by_session.values():
-                rl = d.get("rate_limits")
+            best = None  # (window_minute, used, mtime_ms, resets_at, source)
+            for ms, rl, src in sources:
                 if not isinstance(rl, dict):
                     continue
-                latest = max(latest or 0, ms)
+                if latest is None or ms > latest[0]:
+                    latest = (ms, src)
                 w = rl.get(k)
                 if not isinstance(w, dict) or w.get("used_percentage") is None:
                     continue
@@ -121,15 +130,15 @@ class UsageTracker:
                 if r is not None and r <= now:
                     continue
                 try:
-                    key = (r or 0, float(w["used_percentage"]), ms)
+                    key = (round((r or 0) / 60), float(w["used_percentage"]), ms, r, src)
                 except (TypeError, ValueError):
                     continue
-                if best is None or key > best:
+                if best is None or key[:3] > best[:3]:
                     best = key
             if best:
-                out[k] = {"used_percentage": best[1], "resets_at": best[0] or None}
-                out["as_of"] = max(out["as_of"] or 0, best[2])
-        if latest is not None:
-            out["source"] = "statusline"
-            out["as_of"] = out["as_of"] or latest
+                out[k] = {"used_percentage": best[1], "resets_at": best[3]}
+                if out["as_of"] is None or best[2] > out["as_of"]:
+                    out["as_of"], out["source"] = best[2], best[4]
+        if out["as_of"] is None and latest is not None:
+            out["as_of"], out["source"] = latest
         return out

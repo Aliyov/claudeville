@@ -13,6 +13,7 @@ from .procmon import ProcMon
 from .registry import Registry
 from .roster import Rosters
 from .usage import UsageTracker
+from .usage_api import UsageApiPoller
 
 log = logging.getLogger(__name__)
 from .. import __version__ as VERSION
@@ -48,6 +49,8 @@ class Engine:
         self.registry = Registry()
         self.procmon = ProcMon()
         self.usage = UsageTracker()
+        self.usage_api = UsageApiPoller(self._api_limits, user_agent=f"claudeville/{VERSION}")
+        self._api_state = self.usage_api.state
         self.rosters = Rosters()
         self.office = Office(store)
         self.live = {}  # session_id -> LiveSession
@@ -113,9 +116,18 @@ class Engine:
                     self._poll_session_files(ls)
             if self.usage.poll():
                 self.mark_dirty()
+            ua = self.config["usage_api"]
+            self.usage_api.tick(ua["enabled"], ua["interval_seconds"])
+            if self.usage_api.state != self._api_state:
+                self._api_state = self.usage_api.state
+                self.mark_dirty()
         except Exception:
             log.exception("fast tick failed")
         return True
+
+    def _api_limits(self, result):
+        self.usage.set_api(result)
+        self.mark_dirty()
 
     def _tick_proc(self):
         self._sample_proc()
@@ -397,6 +409,7 @@ class Engine:
         self._update_office()
         office = {"departments": self.office.departments(self.rosters)}
         usage = self.usage.limits()
+        usage["api"] = {"enabled": bool(self.config["usage_api"]["enabled"]), "state": self.usage_api.state}
         lh = self.store.kv_get("last_limit_hit")
         usage["last_limit_hit"] = json.loads(lh) if lh else None
         t = time.time()

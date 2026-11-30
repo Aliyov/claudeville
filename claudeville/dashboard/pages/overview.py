@@ -134,7 +134,8 @@ class OverviewPage(Page):
             self.usage_stack.set_visible_child_name("data")
             self.five.update(usage.get("five_hour"), usage.get("as_of"))
             self.week.update(usage.get("seven_day"), usage.get("as_of"))
-            set_text(self.usage_src, "Reported by Claude Code status line")
+            set_text(self.usage_src, "Live from Claude" if usage.get("source") == "api"
+                     else "Reported by Claude Code status line")
         else:
             self.usage_stack.set_visible_child_name("none")
             set_text(self.usage_src, "Integration installed — waiting for Claude Code to report"

@@ -19,6 +19,8 @@ DEFAULTS = {
     "privacy": {"store_commands": True, "max_detail_chars": 200},
     "retention_days": 180,
     "sample_interval_ms": 2000,
+    # Opt-in: ask Claude's usage endpoint (what /usage shows) for live plan limits.
+    "usage_api": {"enabled": False, "interval_seconds": 300},
 }
 
 

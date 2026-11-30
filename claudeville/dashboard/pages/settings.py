@@ -15,6 +15,17 @@ DEFAULTS = {
     "privacy": {"store_commands": True, "max_detail_chars": 200},
     "retention_days": 180,
     "sample_interval_ms": 2000,
+    "usage_api": {"enabled": False, "interval_seconds": 300},
+}
+
+API_STATE = {
+    "off": "",
+    "starting": "Checking…",
+    "ok": "Working",
+    "token_expired": "Paused: Claude Code login expired — it renews when you next use Claude Code",
+    "no_login": "Paused: no Claude Code login found",
+    "rejected": "Paused: the login was refused — it retries when Claude Code renews it",
+    "error": "Could not reach Claude — retrying later",
 }
 
 
@@ -97,6 +108,23 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page.add(g)
         self._svc_groups.append(g)
 
+        # live plan usage (opt-in network check)
+        g = Adw.PreferencesGroup(
+            title="Plan Usage",
+            description="Off by default. When on, the background service asks Claude for your 5-hour and "
+                        "weekly usage — the same check as /usage in Claude Code. It uses the login Claude Code "
+                        "already saved (read-only), spends no tokens, and includes usage from claude.ai, the "
+                        "desktop app and your phone.")
+        self.u_api = Adw.SwitchRow(title="Live usage from Claude")
+        self.u_int = Adw.SpinRow.new_with_range(1, 60, 1)
+        self.u_int.set_title("Check every")
+        self.u_int.set_subtitle("Minutes between checks")
+        g.add(self.u_api)
+        g.add(self.u_int)
+        self.u_api.bind_property("active", self.u_int, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+        page.add(g)
+        self._svc_groups.append(g)
+
         # integrations (read-only)
         g = Adw.PreferencesGroup(
             title="Integrations",
@@ -110,10 +138,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
         g.add(self.i_status)
         page.add(g)
         self._update_integrations()
+        # keep the live-usage status line current while the dialog is open
+        self._poll_id = GLib.timeout_add_seconds(2, lambda: (self._update_integrations(), True)[1])
 
-        for r in (self.n_enabled, self.n_finish, self.n_error, self.n_attention, self.p_cmds):
+        for r in (self.n_enabled, self.n_finish, self.n_error, self.n_attention, self.p_cmds, self.u_api):
             r.connect("notify::active", self._changed)
-        for r in (self.n_min, self.p_max, self.d_ret, self.d_sample):
+        for r in (self.n_min, self.p_max, self.d_ret, self.d_sample, self.u_int):
             r.connect("notify::value", self._changed)
         for grp in self._svc_groups:      # until the service's settings arrive
             grp.set_sensitive(False)
@@ -134,6 +164,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         for c in ("st-idle", "st-unknown"):
             self.i_badge.remove_css_class(c)
         self.i_badge.add_css_class("st-idle" if installed else "st-unknown")
+        api = usage.get("api") or {}
+        self.u_api.set_subtitle(API_STATE.get(api.get("state"), "") if api.get("enabled") else
+                                "Off — limits come only from the status line")
 
     def _on_config(self, cfg, err) -> None:
         if err is not None:
@@ -151,6 +184,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.p_max.set_value(float(c["privacy"].get("max_detail_chars") or 200))
         self.d_ret.set_value(float(c.get("retention_days") or 180))
         self.d_sample.set_value(float(c.get("sample_interval_ms") or 2000))
+        ua = c.get("usage_api") or {}
+        self.u_api.set_active(bool(ua.get("enabled")))
+        self.u_int.set_value(max(1, round(float(ua.get("interval_seconds") or 300) / 60)))
         self._loading = False
         for grp in self._svc_groups:
             grp.set_sensitive(True)
@@ -164,6 +200,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         c["privacy"].update(store_commands=self.p_cmds.get_active(), max_detail_chars=int(self.p_max.get_value()))
         c["retention_days"] = int(self.d_ret.get_value())
         c["sample_interval_ms"] = int(self.d_sample.get_value())
+        c["usage_api"].update(enabled=self.u_api.get_active(), interval_seconds=int(self.u_int.get_value()) * 60)
         return c
 
     def _changed(self, *_a) -> None:
@@ -185,6 +222,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
             self.add_toast(Adw.Toast(title="Could not save settings"))
 
     def _on_closed(self, *_a) -> None:
+        if self._poll_id:
+            GLib.source_remove(self._poll_id)
+            self._poll_id = 0
         if self._save_id:
             GLib.source_remove(self._save_id)
             self._save()
