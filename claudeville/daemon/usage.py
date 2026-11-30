@@ -94,20 +94,42 @@ class UsageTracker:
                 "effort": eff if isinstance(eff, str) and eff else None}
 
     def limits(self):
-        """Latest rate limits across sessions; drops windows whose reset time passed."""
-        best = None
-        for ms, d in self.by_session.values():
-            if d.get("rate_limits") and (best is None or ms > best[0]):
-                best = (ms, d["rate_limits"])
-        out = {"source": "statusline" if best else "none",
-               "statusline_installed": self.installed,
-               "as_of": best[0] if best else None, "five_hour": None, "seven_day": None}
-        if best:
-            now = time.time()
-            for k in ("five_hour", "seven_day"):
-                w = best[1].get(k)
-                if isinstance(w, dict) and w.get("used_percentage") is not None:
-                    r = w.get("resets_at")
-                    if r is None or r > now:
-                        out[k] = {"used_percentage": float(w["used_percentage"]), "resets_at": r}
+        """Freshest rate limits across sessions; drops windows whose reset time passed.
+
+        Each Claude Code session only learns new values from its own API calls,
+        and an idle session re-renders its status line (resize, reset timers)
+        with the stale values it still holds. So the newest file is not the
+        freshest data. Instead, per window: the latest reset time wins (newer
+        window), and within one window the highest usage wins (usage never
+        goes down inside a window).
+        """
+        now = time.time()
+        out = {"source": "none", "statusline_installed": self.installed,
+               "as_of": None, "five_hour": None, "seven_day": None}
+        latest = None  # newest file carrying rate limits
+        for k in ("five_hour", "seven_day"):
+            best = None  # (resets_at, used, mtime_ms)
+            for ms, d in self.by_session.values():
+                rl = d.get("rate_limits")
+                if not isinstance(rl, dict):
+                    continue
+                latest = max(latest or 0, ms)
+                w = rl.get(k)
+                if not isinstance(w, dict) or w.get("used_percentage") is None:
+                    continue
+                r = w.get("resets_at")
+                if r is not None and r <= now:
+                    continue
+                try:
+                    key = (r or 0, float(w["used_percentage"]), ms)
+                except (TypeError, ValueError):
+                    continue
+                if best is None or key > best:
+                    best = key
+            if best:
+                out[k] = {"used_percentage": best[1], "resets_at": best[0] or None}
+                out["as_of"] = max(out["as_of"] or 0, best[2])
+        if latest is not None:
+            out["source"] = "statusline"
+            out["as_of"] = out["as_of"] or latest
         return out
