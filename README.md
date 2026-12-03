@@ -64,7 +64,7 @@ cd claudeville
 | Ubuntu / Debian | `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1` |
 | Arch | `sudo pacman -S python-gobject gtk4 libadwaita` |
 
-- The optional top-bar indicator is a GNOME Shell extension for **GNOME 50**.
+- The optional top-bar indicator is a GNOME Shell extension for **GNOME 50 and 51**.
   On other desktops or versions the installer skips it; the app and the
   service work everywhere. After the first install, log out and back in once
   so GNOME Shell loads it.

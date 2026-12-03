@@ -1,6 +1,6 @@
 # Claudeville — GNOME Shell extension
 
-Floating widget + top-bar indicator for GNOME Shell 50. It is a thin client of
+Floating widget + top-bar indicator for GNOME Shell 50 and 51. It is a thin client of
 the `claudevilled` D-Bus service (`io.github.aliyov.Claudeville`, see
 `docs/CONTRACT.md`) and never reads `~/.claude` or talks to the network itself.
 
